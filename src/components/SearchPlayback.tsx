@@ -1,66 +1,108 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface SearchPlaybackProps {
     totalSteps: number
     currentStep: number
+    isPlaying: boolean
+    playbackSession: number
+    onManualAction: () => void
+    onPlayingChange: (playing: boolean) => void
     onStepChange: (step: number) => void
 }
 
 export default function SearchPlayback({
     totalSteps,
     currentStep,
+    isPlaying,
+    playbackSession,
+    onManualAction,
+    onPlayingChange,
     onStepChange,
 }: SearchPlaybackProps) {
-    const [isPlaying, setIsPlaying] = useState(false)
     const [speed, setSpeed] = useState(1)
+    const sessionRef = useRef(playbackSession)
 
     const hasSteps = totalSteps > 0
     const lastStep = Math.max(0, totalSteps - 1)
+    const animationTimeMs = hasSteps
+        ? Math.round(Math.max(0, totalSteps - 1) * (1000 / speed))
+        : 0
 
     useEffect(() => {
+        sessionRef.current = playbackSession
+
         if (!isPlaying || !hasSteps) return
 
         if (currentStep >= lastStep) {
-            setIsPlaying(false)
-            return
+            const timeout = window.setTimeout(() => {
+                onPlayingChange(false)
+            }, 0)
+
+            return () => window.clearTimeout(timeout)
         }
 
+        const scheduledSession = playbackSession
         const timeout = window.setTimeout(() => {
-            onStepChange(currentStep + 1)
+            if (sessionRef.current !== scheduledSession) return
+
+            const nextStep = currentStep + 1
+            onStepChange(nextStep)
+
+            if (nextStep >= lastStep) {
+                onPlayingChange(false)
+            }
         }, 1000 / speed)
 
         return () => window.clearTimeout(timeout)
-    }, [isPlaying, currentStep, lastStep, hasSteps, speed, onStepChange])
+    }, [
+        isPlaying,
+        currentStep,
+        lastStep,
+        hasSteps,
+        speed,
+        playbackSession,
+        onStepChange,
+        onPlayingChange,
+    ])
 
     const play = () => {
+        onManualAction()
+
         if (!hasSteps) return
 
         if (currentStep >= lastStep) {
             onStepChange(0)
         }
 
-        setIsPlaying(true)
+        onPlayingChange(true)
     }
 
-    const pause = () => setIsPlaying(false)
+    const pause = () => {
+        onManualAction()
+        onPlayingChange(false)
+    }
 
     const next = () => {
-        setIsPlaying(false)
+        onManualAction()
+        onPlayingChange(false)
         onStepChange(Math.min(currentStep + 1, lastStep))
     }
 
     const previous = () => {
-        setIsPlaying(false)
+        onManualAction()
+        onPlayingChange(false)
         onStepChange(Math.max(currentStep - 1, 0))
     }
 
     const restart = () => {
-        setIsPlaying(false)
+        onManualAction()
+        onPlayingChange(false)
         onStepChange(0)
     }
 
     const changeStep = (value: number) => {
-        setIsPlaying(false)
+        onManualAction()
+        onPlayingChange(false)
         onStepChange(value)
     }
 
@@ -140,6 +182,11 @@ export default function SearchPlayback({
                         <option value={2}>2x</option>
                         <option value={4}>4x</option>
                     </select>
+
+                    <span className="playback-duration">
+                        Animación:{' '}
+                        {hasSteps ? `${animationTimeMs} ms` : '-- ms'}
+                    </span>
 
                     <span>
                         {hasSteps

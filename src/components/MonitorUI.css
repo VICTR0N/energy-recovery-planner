@@ -442,6 +442,11 @@
     white-space: nowrap;
 }
 
+.playback-duration {
+    color: #9ec0d6;
+    font-variant-numeric: tabular-nums;
+}
+
 .playback-options select {
     background: #10283a;
     color: #dceaf4;

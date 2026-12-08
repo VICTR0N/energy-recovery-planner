@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { runSearch } from '../core/searchEngine'
 import { buildSearchGraphNodes } from '../core/searchGraphAdapter'
 import { SCENARIOS } from '../data/scenarios'
@@ -9,10 +9,15 @@ import ScenarioSelector from './ScenarioSelector'
 import SearchGraph from './SearchGraph'
 import SearchPlayback from './SearchPlayback'
 
+const SCENARIO_AUTOPLAY_DELAY_MS = 300
+
 export default function Monitor() {
     const [currentStep, setCurrentStep] = useState(0)
     const [algorithm, setAlgorithm] = useState<AlgorithmType>('astar')
     const [scenario, setScenario] = useState<ScenarioConfig>(() => SCENARIOS[0])
+    const [isPlaying, setIsPlaying] = useState(false)
+    const [playbackSession, setPlaybackSession] = useState(0)
+    const autoPlayTimerRef = useRef<number | null>(null)
 
     const searchResult = useMemo(
         () => runSearch(algorithm, scenario, true),
@@ -27,15 +32,63 @@ export default function Monitor() {
     const totalSteps = searchResult.steps.length
     const safeStep = Math.min(currentStep, Math.max(0, totalSteps - 1))
 
-    const handleScenarioChange = (nextScenario: ScenarioConfig) => {
-        setScenario(nextScenario)
-        setCurrentStep(0)
-    }
+    const clearPendingAutoPlay = useCallback(() => {
+        if (autoPlayTimerRef.current !== null) {
+            window.clearTimeout(autoPlayTimerRef.current)
+            autoPlayTimerRef.current = null
+        }
+    }, [])
 
-    const handleAlgorithmChange = (nextAlgorithm: AlgorithmType) => {
-        setAlgorithm(nextAlgorithm)
+    const startPlayback = useCallback(() => {
+        clearPendingAutoPlay()
         setCurrentStep(0)
-    }
+        setPlaybackSession((session) => session + 1)
+        setIsPlaying(true)
+    }, [clearPendingAutoPlay])
+
+    const scheduleScenarioAutoPlay = useCallback(() => {
+        clearPendingAutoPlay()
+        setIsPlaying(false)
+        setCurrentStep(0)
+
+        autoPlayTimerRef.current = window.setTimeout(() => {
+            autoPlayTimerRef.current = null
+            setPlaybackSession((session) => session + 1)
+            setIsPlaying(true)
+        }, SCENARIO_AUTOPLAY_DELAY_MS)
+    }, [clearPendingAutoPlay])
+
+    useEffect(() => {
+        return () => {
+            if (autoPlayTimerRef.current !== null) {
+                window.clearTimeout(autoPlayTimerRef.current)
+            }
+        }
+    }, [])
+
+    const handleScenarioChange = useCallback(
+        (nextScenario: ScenarioConfig) => {
+            setScenario(nextScenario)
+            scheduleScenarioAutoPlay()
+        },
+        [scheduleScenarioAutoPlay]
+    )
+
+    const handleAlgorithmChange = useCallback(
+        (nextAlgorithm: AlgorithmType) => {
+            setAlgorithm(nextAlgorithm)
+            startPlayback()
+        },
+        [startPlayback]
+    )
+
+    const handleStepChange = useCallback((step: number) => {
+        setCurrentStep(step)
+    }, [])
+
+    const handlePlayingChange = useCallback((playing: boolean) => {
+        setIsPlaying(playing)
+    }, [])
 
     return (
         <div className="monitor">
@@ -73,8 +126,8 @@ export default function Monitor() {
                         <h2>GRAFO DE BÚSQUEDA</h2>
                         <span className="graph-summary">
                             {searchResult.foundGoal
-                                ? `Meta alcanzada · Peso ${searchResult.recoveredWeight}/${scenario.targetWeight} · Costo ${searchResult.totalCost}`
-                                : `Sin solución factible · Expandidos: ${searchResult.nodesExpanded}`}
+                                ? `Meta alcanzada · Tiempo de algoritmo: ${searchResult.executionTimeMs}ms · Nodos Expandidos: ${searchResult.nodesExpanded} · Peso ${searchResult.recoveredWeight}/${scenario.targetWeight} · Costo ${searchResult.totalCost}`
+                                : `Sin solución factible · Nodos Expandidos: ${searchResult.nodesExpanded}`}
                         </span>
                     </div>
 
@@ -90,7 +143,11 @@ export default function Monitor() {
                 <SearchPlayback
                     totalSteps={totalSteps}
                     currentStep={safeStep}
-                    onStepChange={setCurrentStep}
+                    isPlaying={isPlaying}
+                    playbackSession={playbackSession}
+                    onManualAction={clearPendingAutoPlay}
+                    onPlayingChange={handlePlayingChange}
+                    onStepChange={handleStepChange}
                 />
             </footer>
 
