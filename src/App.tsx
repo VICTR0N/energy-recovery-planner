@@ -127,31 +127,7 @@ function App() {
     }, [])
 
     return (
-        <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
-            <Canvas
-                dpr={[1, 2]}
-                camera={{
-                    position: [0, 1.4, 0.5],
-                    rotation: [0, 0, 0],
-                    fov: 52
-                }}
-                onCreated={({ camera }) => {
-                    camera.updateProjectionMatrix()
-                    camera.updateMatrixWorld()
-                }}
-            >
-                <color attach="background" args={['#202326']} />
-                <ambientLight intensity={1.5} />
-                <directionalLight position={[3, 8, 4]} intensity={2.2} color="#fff1dc" />
-                <directionalLight position={[-4, 4, 3]} intensity={0.8} color="#d5e5ff" />
-
-                <MouseLook />
-                <Suelo />
-                <Paredes />
-                <Escritorio />
-                <PantallaPrincipal />
-            </Canvas>
-        </div>
+        <Monitor />
     )
 }
 
