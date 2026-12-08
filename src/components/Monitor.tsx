@@ -7,6 +7,7 @@ import type { AlgorithmType, ScenarioConfig } from '../types/simulation'
 import './MonitorUI.css'
 import ScenarioSelector from './ScenarioSelector'
 import SearchGraph from './SearchGraph'
+import SearchLog from './SearchLog'
 import SearchPlayback from './SearchPlayback'
 
 const SCENARIO_AUTOPLAY_DELAY_MS = 300
@@ -131,10 +132,20 @@ export default function Monitor() {
                         </span>
                     </div>
 
-                    <SearchGraph
-                        nodes={searchNodes}
-                        currentStep={safeStep}
-                    />
+                    <div className="graph-log-split">
+                        <div className="graph-view">
+                            <SearchGraph
+                                nodes={searchNodes}
+                                currentStep={safeStep}
+                            />
+                        </div>
+
+                        <SearchLog
+                            steps={searchResult.steps}
+                            services={scenario.services}
+                            currentStep={safeStep}
+                        />
+                    </div>
                 </section>
             </main>
 

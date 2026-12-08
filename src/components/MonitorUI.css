@@ -278,6 +278,161 @@
     height: 100%;
 }
 
+/* Grafo y log lado a lado */
+
+.graph-log-split {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr);
+    gap: 10px;
+}
+
+.graph-view {
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Log de pasos */
+
+.search-log {
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid #203b4e;
+    background: #091722;
+    overflow: hidden;
+}
+
+.search-log-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid #203b4e;
+    background: #0d1d2a;
+    color: #65bce8;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+}
+
+.search-log-header span:last-child {
+    color: #7894a8;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.search-log-lines {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.search-log-empty {
+    margin: 0;
+    padding: 10px 4px;
+    color: #7894a8;
+    font-size: 11px;
+    font-style: italic;
+}
+
+.search-log-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 7px;
+    border-left: 3px solid #31546b;
+    background: #0d1d2a;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.4;
+    color: #b9d8ec;
+}
+
+.search-log-index {
+    color: #5d7488;
+    font-variant-numeric: tabular-nums;
+}
+
+.search-log-type {
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 0.5px;
+}
+
+.search-log-description {
+    color: #9ec0d6;
+}
+
+.search-log-service {
+    color: #dceaf4;
+}
+
+.search-log-metrics {
+    color: #7894a8;
+    font-variant-numeric: tabular-nums;
+}
+
+.search-log-note {
+    flex-basis: 100%;
+    color: #8fa6b8;
+    font-size: 10px;
+    font-style: italic;
+}
+
+.search-log-line-expand {
+    border-left-color: #e5b94f;
+}
+
+.search-log-line-expand .search-log-type {
+    color: #e5b94f;
+}
+
+.search-log-line-generate {
+    border-left-color: #398dcc;
+}
+
+.search-log-line-generate .search-log-type {
+    color: #65bce8;
+}
+
+.search-log-line-prune {
+    border-left-color: #b05a5a;
+}
+
+.search-log-line-prune .search-log-type {
+    color: #d98a8a;
+}
+
+.search-log-line-goal {
+    border-left-color: #b58aff;
+}
+
+.search-log-line-goal .search-log-type {
+    color: #b58aff;
+}
+
+@media (max-width: 1100px) {
+    .graph-log-split {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .search-log {
+        border-left: 1px solid #203b4e;
+    }
+}
+
 /* Leyenda */
 
 .graph-legend {
