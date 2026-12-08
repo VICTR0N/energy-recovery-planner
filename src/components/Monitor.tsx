@@ -1,81 +1,86 @@
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { runSearch } from '../core/searchEngine'
+import { buildSearchGraphNodes } from '../core/searchGraphAdapter'
+import { SCENARIOS } from '../data/scenarios'
+import type { AlgorithmType, ScenarioConfig } from '../types/simulation'
 import './MonitorUI.css'
-import SearchGraph, { type SearchGraphNode } from './SearchGraph'
+import ScenarioSelector from './ScenarioSelector'
+import SearchGraph from './SearchGraph'
 import SearchPlayback from './SearchPlayback'
-
-// Datos temporales de demostración.
-// Después se conectarán con los resultados reales de los algoritmos.
-
-const searchNodes: SearchGraphNode[] = [
-    {
-        id: 'S0',
-        activeServices: ['Servidor principal'],
-        elapsedTime: 0,
-        g: 0,
-        statusByStep: ['initial', 'expanded', 'expanded', 'expanded'],
-    },
-    {
-        id: 'S1',
-        parentId: 'S0',
-        activatedService: 'Refrigeración',
-        activeServices: ['Servidor principal', 'Refrigeración'],
-        elapsedTime: 3,
-        g: 3,
-        h: 8,
-        f: 11,
-        statusByStep: ['pending', 'frontier', 'expanded', 'expanded'],
-    },
-    {
-        id: 'S2',
-        parentId: 'S1',
-        activatedService: 'Almacenamiento',
-        activeServices: [
-            'Servidor principal',
-            'Refrigeración',
-            'Almacenamiento',
-        ],
-        elapsedTime: 7,
-        g: 7,
-        h: 0,
-        f: 7,
-        statusByStep: ['pending', 'pending', 'frontier', 'solution'],
-    },
-    {
-        id: 'S3',
-        parentId: 'S1',
-        activatedService: 'Respaldo secundario',
-        activeServices: [
-            'Servidor principal',
-            'Refrigeración',
-            'Respaldo secundario',
-        ],
-        elapsedTime: 5,
-        g: 5,
-        h: 6,
-        f: 11,
-        statusByStep: ['pending', 'pending', 'discarded', 'discarded'],
-    },
-]
 
 export default function Monitor() {
     const [currentStep, setCurrentStep] = useState(0)
+    const [algorithm, setAlgorithm] = useState<AlgorithmType>('astar')
+    const [scenario, setScenario] = useState<ScenarioConfig>(() => SCENARIOS[0])
+
+    const searchResult = useMemo(
+        () => runSearch(algorithm, scenario, true),
+        [algorithm, scenario]
+    )
+
+    const searchNodes = useMemo(
+        () => buildSearchGraphNodes(searchResult, scenario),
+        [searchResult, scenario]
+    )
+
+    const totalSteps = searchResult.steps.length
+    const safeStep = Math.min(currentStep, Math.max(0, totalSteps - 1))
+
+    const handleScenarioChange = (nextScenario: ScenarioConfig) => {
+        setScenario(nextScenario)
+        setCurrentStep(0)
+    }
+
+    const handleAlgorithmChange = (nextAlgorithm: AlgorithmType) => {
+        setAlgorithm(nextAlgorithm)
+        setCurrentStep(0)
+    }
 
     return (
         <div className="monitor">
 
             <header className="monitor-header">
                 <h1>Sistema de recuperación de energía</h1>
+
+                <div className="monitor-header-controls">
+                    <label htmlFor="algorithm-select">Algoritmo</label>
+                    <select
+                        id="algorithm-select"
+                        value={algorithm}
+                        onChange={(e) =>
+                            handleAlgorithmChange(e.target.value as AlgorithmType)
+                        }
+                    >
+                        <option value="astar">A* (A-Star)</option>
+                        <option value="greedy">Greedy (Voraz)</option>
+                        <option value="ucs">UCS (Costo uniforme)</option>
+                    </select>
+                </div>
             </header>
 
-            {/* El grafo ocupa todo el espacio principal. */}
+            {/* Panel de escenario a la izquierda y grafo en el espacio principal. */}
             <main className="monitor-content">
+                <aside className="scenario-panel">
+                    <ScenarioSelector
+                        value={scenario}
+                        onChange={handleScenarioChange}
+                    />
+                </aside>
+
                 <section className="graph-panel">
-                    <h2>GRAFO DE BÚSQUEDA</h2>
+                    <div className="graph-panel-header">
+                        <h2>GRAFO DE BÚSQUEDA</h2>
+                        <span className="graph-summary">
+                            {searchResult.foundGoal
+                                ? `Meta alcanzada · Peso ${searchResult.recoveredWeight}/${scenario.targetWeight} · Costo ${searchResult.totalCost}`
+                                : `Sin solución factible · Expandidos: ${searchResult.nodesExpanded}`}
+                        </span>
+                    </div>
 
                     <SearchGraph
                         nodes={searchNodes}
-                        currentStep={currentStep}
+                        currentStep={safeStep}
                     />
                 </section>
             </main>
@@ -83,8 +88,8 @@ export default function Monitor() {
             {/* Se conserva la reproducción en la parte inferior. */}
             <footer className="playback-panel">
                 <SearchPlayback
-                    totalSteps={4}
-                    currentStep={currentStep}
+                    totalSteps={totalSteps}
+                    currentStep={safeStep}
                     onStepChange={setCurrentStep}
                 />
             </footer>
