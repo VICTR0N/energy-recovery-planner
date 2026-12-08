@@ -128,6 +128,13 @@
     margin: 0;
 }
 
+.scenario-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.scenario-export-btn,
 .scenario-reset-btn {
     border: 1px solid #31546b;
     border-radius: 4px;
@@ -136,6 +143,17 @@
     font-size: 10px;
     padding: 4px 8px;
     cursor: pointer;
+}
+
+.scenario-export-btn {
+    border-color: #2f6b55;
+    background: #102a22;
+    color: #b9ecd8;
+}
+
+.scenario-export-btn:hover {
+    background: #1b4a39;
+    color: #ffffff;
 }
 
 .scenario-reset-btn:hover {

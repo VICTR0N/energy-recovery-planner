@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { collectConsistencyEntries, consistencyToCsv } from '../core/benchmark'
 import { SCENARIOS } from '../data/scenarios'
 import type { ScenarioConfig } from '../types/simulation'
 
@@ -58,6 +59,35 @@ const PARAM_FIELDS: ParamFieldConfig[] = [
         step: 0.05,
     },
 ]
+
+let consistencyExportSequence = 0
+
+function sanitizeFileSegment(value: string): string {
+    const sanitized = value
+        .replace(/[^a-zA-Z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+    return sanitized || 'scenario'
+}
+
+function createConsistencyFileName(scenarioId: string): string {
+    consistencyExportSequence += 1
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const randomSuffix = Math.random().toString(36).slice(2, 8)
+    return `consistency-${sanitizeFileSegment(scenarioId)}-${timestamp}-${consistencyExportSequence}-${randomSuffix}.csv`
+}
+
+function downloadCsv(filename: string, csv: string): void {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+}
 
 export interface ScenarioSelectorProps {
     scenarios?: ScenarioConfig[]
@@ -121,18 +151,34 @@ export default function ScenarioSelector({
         })
     }
 
+    const handleExportConsistency = () => {
+        const entries = collectConsistencyEntries(currentScenario)
+        const csv = consistencyToCsv(entries)
+        downloadCsv(createConsistencyFileName(currentScenario.id), `${csv}\n`)
+    }
+
     return (
         <div className="scenario-selector">
             <div className="scenario-header">
                 <h2>ESCENARIO Y PARÁMETROS</h2>
-                <button
-                    type="button"
-                    className="scenario-reset-btn"
-                    onClick={handleReset}
-                    title="Restablecer valores originales del escenario"
-                >
-                    Restablecer
-                </button>
+                <div className="scenario-header-actions">
+                    <button
+                        type="button"
+                        className="scenario-export-btn"
+                        onClick={handleExportConsistency}
+                        title="Exportar métricas de consistencia del escenario actual"
+                    >
+                        Exportar CSV
+                    </button>
+                    <button
+                        type="button"
+                        className="scenario-reset-btn"
+                        onClick={handleReset}
+                        title="Restablecer valores originales del escenario"
+                    >
+                        Restablecer
+                    </button>
+                </div>
             </div>
 
             <div className="scenario-field">
