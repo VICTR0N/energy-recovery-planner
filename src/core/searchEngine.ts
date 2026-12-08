@@ -3,10 +3,12 @@ import type {
   ScenarioConfig,
   SearchResult,
   SearchStep,
+  ServiceItem,
 } from "../types/simulation";
 import {
   buildGraphBitmasks,
   canActivateService,
+  type GraphBitmasks,
   maskToIds,
   setBit,
 } from "./bitmask";
@@ -21,21 +23,76 @@ interface SearchNode {
   parent: SearchNode | null;
 }
 
-export function runSearch(
+type PriorityFn = (gCost: number, hCost: number) => number;
+
+type StepRecorder = (
+  stepType: SearchStep["stepType"],
+  node: SearchNode,
+  evaluatingId: number | null,
+  note: string,
+) => void;
+
+interface SearchState {
+  algorithm: AlgorithmType;
+  config: ScenarioConfig;
+  services: ServiceItem[];
+  n: number;
+  bitmasks: GraphBitmasks;
+  recordSteps: boolean;
+  priority: PriorityFn;
+  frontier: SearchNode[];
+  bestGCost: Map<number, number>;
+  closed: Set<number>;
+  steps: SearchStep[];
+  nodesExpanded: number;
+  nodesGenerated: number;
+}
+
+function createPriorityFn(algorithm: AlgorithmType): PriorityFn {
+  switch (algorithm) {
+    case "ucs":
+      return (gCost) => gCost;
+    case "greedy":
+      return (_gCost, hCost) => hCost;
+    case "astar":
+      return (gCost, hCost) => gCost + hCost;
+  }
+}
+
+function resolveInitialMask(initialActiveIds: number[] = []): number {
+  let initialMask = 0;
+  for (const id of initialActiveIds) {
+    initialMask = setBit(initialMask, id);
+  }
+  return initialMask;
+}
+
+function createInitialNode(
+  activeMask: number,
+  hCost: number,
+  priority: PriorityFn,
+): SearchNode {
+  return {
+    activeMask,
+    gCost: 0,
+    hCost,
+    priority: priority(0, hCost),
+    order: [],
+    parent: null,
+  };
+}
+
+function createSearchState(
   algorithm: AlgorithmType,
   config: ScenarioConfig,
-  recordSteps = true,
-): SearchResult {
-  const startPerf = performance.now();
+  recordSteps: boolean,
+): SearchState {
   const services = config.services;
   const n = services.length;
   const bitmasks = buildGraphBitmasks(services);
+  const priority = createPriorityFn(algorithm);
 
-  let initialMask = 0;
-  for (const id of config.initialActiveIds ?? []) {
-    initialMask = setBit(initialMask, id);
-  }
-
+  const initialMask = resolveInitialMask(config.initialActiveIds);
   const initialWeight = bitmasks.totalWeight[initialMask];
   const initialPower = bitmasks.totalPower[initialMask];
   const initialH = heuristicEstimate(
@@ -47,58 +104,40 @@ export function runSearch(
     config,
   );
 
-  const computePriority = (g: number, h: number): number => {
-    switch (algorithm) {
-      case "ucs":
-        return g;
-      case "greedy":
-        return h;
-      case "astar":
-        return g + h;
-    }
+  return {
+    algorithm,
+    config,
+    services,
+    n,
+    bitmasks,
+    recordSteps,
+    priority,
+    // Mejor costo g registrado para cada máscara de bits
+    frontier: [createInitialNode(initialMask, initialH, priority)],
+    bestGCost: new Map<number, number>([[initialMask, 0]]),
+    closed: new Set<number>(),
+    steps: [],
+    nodesExpanded: 0,
+    nodesGenerated: 1,
   };
+}
 
-  const frontier: SearchNode[] = [
-    {
-      activeMask: initialMask,
-      gCost: 0,
-      hCost: initialH,
-      priority: computePriority(0, initialH),
-      order: [],
-      parent: null,
-    },
-  ];
+function createStepRecorder(state: SearchState): StepRecorder {
+  return (stepType, node, evaluatingId, note) => {
+    if (!state.recordSteps) return;
 
-  // Mejor costo g registrado para cada máscara de bits
-  const bestGCost = new Map<number, number>([[initialMask, 0]]);
-  const closed = new Set<number>();
-  const steps: SearchStep[] = [];
-
-  let nodesExpanded = 0;
-  let nodesGenerated = 1;
-  let goalNode: SearchNode | null = null;
-
-  const pushStep = (
-    stepType: SearchStep["stepType"],
-    node: SearchNode,
-    evaluatingId: number | null,
-    note: string,
-  ) => {
-    if (!recordSteps) return;
-    const w = bitmasks.totalWeight[node.activeMask];
-    const p = bitmasks.totalPower[node.activeMask];
     const elapsed = node.order.reduce(
-      (acc, idx) => acc + services[idx].startupTime,
+      (acc, idx) => acc + state.services[idx].startupTime,
       0,
     );
-    steps.push({
-      stepIndex: steps.length,
+    state.steps.push({
+      stepIndex: state.steps.length,
       stepType,
       activeMask: node.activeMask,
-      activeServiceIds: maskToIds(node.activeMask, n),
+      activeServiceIds: maskToIds(node.activeMask, state.n),
       evaluatingId,
-      frontierSize: frontier.length,
-      expandedCount: nodesExpanded,
+      frontierSize: state.frontier.length,
+      expandedCount: state.nodesExpanded,
       elapsedTime: elapsed,
       accumulatedCost: Number(node.gCost.toFixed(3)),
       heuristicValue: Number(node.hCost.toFixed(3)),
@@ -106,120 +145,169 @@ export function runSearch(
       note,
     });
   };
+}
 
-  while (frontier.length > 0) {
-    frontier.sort((a, b) => a.priority - b.priority);
-    const current = frontier.shift()!;
+function isGoalReached(
+  currentWeight: number,
+  config: ScenarioConfig,
+): boolean {
+  return currentWeight >= config.targetWeight;
+}
 
-    if (algorithm !== "greedy" && closed.has(current.activeMask)) {
-      continue;
-    }
+function tryGenerateChild(
+  state: SearchState,
+  current: SearchNode,
+  serviceIndex: number,
+  recordStep: StepRecorder,
+): void {
+  const service = state.services[serviceIndex];
+  const currentPower = state.bitmasks.totalPower[current.activeMask];
 
-    const currentWeight = bitmasks.totalWeight[current.activeMask];
-    const currentPower = bitmasks.totalPower[current.activeMask];
+  const check = canActivateService(
+    serviceIndex,
+    current.activeMask,
+    state.bitmasks.reqMask,
+    currentPower,
+    service.power,
+    state.config.availablePower,
+  );
 
-    // Condición de meta: se alcanzó la prioridad crítica requerida
-    if (currentWeight >= config.targetWeight) {
-      goalNode = current;
-      pushStep(
-        "goal",
+  if (!check.ok) {
+    if (state.recordSteps && (current.activeMask & (1 << serviceIndex)) === 0) {
+      recordStep(
+        "prune",
         current,
-        null,
-        `Meta alcanzada: prioridad ${currentWeight}/${config.targetWeight} con costo ${current.gCost.toFixed(2)}`,
-      );
-      break;
-    }
-
-    closed.add(current.activeMask);
-    nodesExpanded++;
-    pushStep(
-      "expand",
-      current,
-      null,
-      `Expandiendo estado (prioridad ${currentWeight}/${config.targetWeight}, potencia ${currentPower}/${config.availablePower} kW)`,
-    );
-
-    for (let i = 0; i < n; i++) {
-      const check = canActivateService(
-        i,
-        current.activeMask,
-        bitmasks.reqMask,
-        currentPower,
-        services[i].power,
-        config.availablePower,
-      );
-
-      if (!check.ok) {
-        if (recordSteps && !((current.activeMask & (1 << i)) !== 0)) {
-          pushStep(
-            "prune",
-            current,
-            i,
-            `Servicio ${services[i].name} no elegible: ${check.reason}`,
-          );
-        }
-        continue;
-      }
-
-      const nextMask = setBit(current.activeMask, i);
-      const stepCost = transitionCost(services[i], currentPower, config);
-      const nextG = current.gCost + stepCost;
-
-      const prevBestG = bestGCost.get(nextMask);
-      if (
-        prevBestG !== undefined &&
-        nextG >= prevBestG &&
-        algorithm !== "greedy"
-      ) {
-        continue;
-      }
-
-      bestGCost.set(nextMask, nextG);
-      const nextWeight = bitmasks.totalWeight[nextMask];
-      const nextPower = bitmasks.totalPower[nextMask];
-      const nextH = heuristicEstimate(
-        nextMask,
-        nextWeight,
-        nextPower,
-        services,
-        bitmasks,
-        config,
-      );
-
-      const child: SearchNode = {
-        activeMask: nextMask,
-        gCost: nextG,
-        hCost: nextH,
-        priority: computePriority(nextG, nextH),
-        order: [...current.order, i],
-        parent: current,
-      };
-
-      frontier.push(child);
-      nodesGenerated++;
-      pushStep(
-        "generate",
-        child,
-        i,
-        `Generado activando ${services[i].name} (g=${nextG.toFixed(2)}, h=${nextH.toFixed(2)})`,
+        serviceIndex,
+        `Servicio ${service.name} no elegible: ${check.reason}`,
       );
     }
+    return;
   }
 
+  const nextMask = setBit(current.activeMask, serviceIndex);
+  const stepCost = transitionCost(service, currentPower, state.config);
+  const nextG = current.gCost + stepCost;
+
+  const prevBestG = state.bestGCost.get(nextMask);
+  if (
+    prevBestG !== undefined &&
+    nextG >= prevBestG &&
+    state.algorithm !== "greedy"
+  ) {
+    return;
+  }
+
+  state.bestGCost.set(nextMask, nextG);
+  const nextWeight = state.bitmasks.totalWeight[nextMask];
+  const nextPower = state.bitmasks.totalPower[nextMask];
+  const nextH = heuristicEstimate(
+    nextMask,
+    nextWeight,
+    nextPower,
+    state.services,
+    state.bitmasks,
+    state.config,
+  );
+
+  const child: SearchNode = {
+    activeMask: nextMask,
+    gCost: nextG,
+    hCost: nextH,
+    priority: state.priority(nextG, nextH),
+    order: [...current.order, serviceIndex],
+    parent: current,
+  };
+
+  state.frontier.push(child);
+  state.nodesGenerated++;
+  recordStep(
+    "generate",
+    child,
+    serviceIndex,
+    `Generado activando ${service.name} (g=${nextG.toFixed(2)}, h=${nextH.toFixed(2)})`,
+  );
+}
+
+function expandNode(
+  state: SearchState,
+  current: SearchNode,
+  recordStep: StepRecorder,
+): void {
+  for (let i = 0; i < state.n; i++) {
+    tryGenerateChild(state, current, i, recordStep);
+  }
+}
+
+function buildSearchResult(
+  state: SearchState,
+  goalNode: SearchNode | null,
+  startPerf: number,
+  initialMask: number,
+): SearchResult {
   const endPerf = performance.now();
   const finalMask = goalNode ? goalNode.activeMask : initialMask;
 
   return {
-    algorithm,
-    scenarioId: config.id,
+    algorithm: state.algorithm,
+    scenarioId: state.config.id,
     foundGoal: goalNode !== null,
     solutionOrder: goalNode ? goalNode.order : [],
     totalCost: goalNode ? Number(goalNode.gCost.toFixed(3)) : 0,
-    recoveredWeight: bitmasks.totalWeight[finalMask],
-    usedPower: bitmasks.totalPower[finalMask],
-    nodesExpanded,
-    nodesGenerated,
+    recoveredWeight: state.bitmasks.totalWeight[finalMask],
+    usedPower: state.bitmasks.totalPower[finalMask],
+    nodesExpanded: state.nodesExpanded,
+    nodesGenerated: state.nodesGenerated,
     executionTimeMs: Number((endPerf - startPerf).toFixed(3)),
-    steps,
+    steps: state.steps,
   };
+}
+
+export function runSearch(
+  algorithm: AlgorithmType,
+  config: ScenarioConfig,
+  recordSteps = true,
+): SearchResult {
+  const startPerf = performance.now();
+  const state = createSearchState(algorithm, config, recordSteps);
+  const recordStep = createStepRecorder(state);
+  const initialMask = state.frontier[0].activeMask;
+
+  let goalNode: SearchNode | null = null;
+
+  while (state.frontier.length > 0) {
+    state.frontier.sort((a, b) => a.priority - b.priority);
+    const current = state.frontier.shift()!;
+
+    if (state.algorithm !== "greedy" && state.closed.has(current.activeMask)) {
+      continue;
+    }
+
+    const currentWeight = state.bitmasks.totalWeight[current.activeMask];
+    const currentPower = state.bitmasks.totalPower[current.activeMask];
+
+    // Condición de meta: se alcanzó la prioridad crítica requerida
+    if (isGoalReached(currentWeight, state.config)) {
+      goalNode = current;
+      recordStep(
+        "goal",
+        current,
+        null,
+        `Meta alcanzada: prioridad ${currentWeight}/${state.config.targetWeight} con costo ${current.gCost.toFixed(2)}`,
+      );
+      break;
+    }
+
+    state.closed.add(current.activeMask);
+    state.nodesExpanded++;
+    recordStep(
+      "expand",
+      current,
+      null,
+      `Expandiendo estado (prioridad ${currentWeight}/${state.config.targetWeight}, potencia ${currentPower}/${state.config.availablePower} kW)`,
+    );
+
+    expandNode(state, current, recordStep);
+  }
+
+  return buildSearchResult(state, goalNode, startPerf, initialMask);
 }
