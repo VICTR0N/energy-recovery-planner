@@ -13,15 +13,25 @@ export function transitionCost(
   return service.startupTime + energyPenalty;
 }
 
+/**
+ * Peso recuperado por unidad de costo al activar serviceIndex, más un bono β por el peso
+ * de sus descendientes apagados que aún caben en la capacidad remanente.
+ *
+ * El denominador es transitionCost con la potencia actual: como la capacidad remanente solo
+ * disminuye, ese valor es una cota inferior del costo real de activar el servicio más adelante.
+ * El bono β solo aumenta la razón (y por lo tanto reduce h), así que la heurística sigue
+ * siendo admisible y consistente para cualquier β >= 0.
+ */
 export function unlockEfficiency(
   serviceIndex: number,
   activeMask: number,
-  remainingCap: number,
+  currentPower: number,
   services: ServiceItem[],
   bitmasks: GraphBitmasks,
-  beta: number,
+  config: ScenarioConfig,
 ): number {
   const srv = services[serviceIndex];
+  const remainingCap = Math.max(0, config.availablePower - currentPower);
   // Servicios apagados descendientes de serviceIndex que caben en la capacidad remanente
   const candidatesMask = bitmasks.descMask[serviceIndex] & ~activeMask;
 
@@ -35,8 +45,9 @@ export function unlockEfficiency(
     }
   }
 
-  const numerator = srv.weight + beta * unlockedWeight;
-  return numerator / Math.max(1e-9, srv.power);
+  const numerator = srv.weight + config.beta * unlockedWeight;
+  const minCost = transitionCost(srv, currentPower, config);
+  return numerator / Math.max(1e-9, minCost);
 }
 
 export function heuristicEstimate(
@@ -51,30 +62,31 @@ export function heuristicEstimate(
   if (missingWeight === 0) return 0;
 
   const remainingCap = Math.max(0, config.availablePower - currentPower);
-  const rate = Math.max(1e-9, config.avgRate);
 
-  let maxEffectiveRate = 0;
+  // Relajación: ignora dependencias y supone que todo el peso faltante se recupera
+  // a la mejor razón peso/costo disponible, lo que nunca sobreestima el costo real.
+  let maxEfficiency = 0;
   for (let i = 0; i < services.length; i++) {
     if (!hasBit(activeMask, i) && services[i].power <= remainingCap) {
       const rho = unlockEfficiency(
         i,
         activeMask,
-        remainingCap,
+        currentPower,
         services,
         bitmasks,
-        config.beta,
+        config,
       );
-      const effective = rho * rate;
-      if (effective > maxEffectiveRate) {
-        maxEffectiveRate = effective;
+      if (rho > maxEfficiency) {
+        maxEfficiency = rho;
       }
     }
   }
 
-  // Si no hay ningún candidato que quepa en la energía restante, penalizamos alto
-  if (maxEffectiveRate <= 1e-9) {
+  // Si ningún servicio cabe en la energía restante, el estado no puede llegar a la meta:
+  // cualquier valor es admisible, así que penalizamos alto
+  if (maxEfficiency <= 1e-9) {
     return missingWeight * 100;
   }
 
-  return missingWeight / maxEffectiveRate;
+  return missingWeight / maxEfficiency;
 }

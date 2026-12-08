@@ -11,7 +11,6 @@ export const SCENARIOS: ScenarioConfig[] = [
     targetWeight: 75,
     beta: 0.5,
     lambda: 0.4,
-    avgRate: 2.51,
     services: [
       {
         id: 0,
@@ -73,7 +72,6 @@ export const SCENARIOS: ScenarioConfig[] = [
     targetWeight: 65,
     beta: 0.85,
     lambda: 0.8,
-    avgRate: 2.51,
     services: [
       {
         id: 0,
@@ -127,7 +125,6 @@ export const SCENARIOS: ScenarioConfig[] = [
     targetWeight: 80,
     beta: 0.5,
     lambda: 0.5,
-    avgRate: 2.51,
     services: [
       {
         id: 0,

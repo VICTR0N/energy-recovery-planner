@@ -9,7 +9,6 @@ type EditableScenarioParam =
     | 'targetWeight'
     | 'beta'
     | 'lambda'
-    | 'avgRate'
 
 interface ParamFieldConfig {
     key: EditableScenarioParam
@@ -50,12 +49,6 @@ const PARAM_FIELDS: ParamFieldConfig[] = [
         key: 'lambda',
         label: 'Lambda (λ)',
         min: 0,
-        step: 0.05,
-    },
-    {
-        key: 'avgRate',
-        label: 'Tasa prom. (avgRate)',
-        min: 0.01,
         step: 0.05,
     },
 ]

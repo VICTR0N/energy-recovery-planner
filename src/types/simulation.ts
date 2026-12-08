@@ -18,7 +18,6 @@ export interface ScenarioConfig {
   targetWeight: number;
   beta: number; // weight of unlocked children nodes
   lambda: number; // weight of energy penalty
-  avgRate: number;
   initialActiveIds?: number[];
   services: ServiceItem[];
 }

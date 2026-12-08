@@ -26,7 +26,7 @@ export function maskToIds(mask: number, count: number): number[] {
 export function buildGraphBitmasks(services: ServiceItem[]): GraphBitmasks {
   const n = services.length;
   const reqMask = new Array<number>(n).fill(0);
-  const directChildren = new Array<number[]>(n).fill([]);
+  const directChildren = Array.from({ length: n }, () => [] as number[]);
 
   for (const srv of services) {
     let rMask = 0;
