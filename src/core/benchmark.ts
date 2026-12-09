@@ -39,7 +39,23 @@ export interface ConsistencyEntry {
   is_consistent: number; // 1 si margen >= -1e-9, 0 si hay violación
 }
 
+export interface CsvExport {
+  fileName: string;
+  content: string;
+}
+
 const ALGORITHMS: AlgorithmType[] = ["ucs", "greedy", "astar"];
+
+let csvExportSequence = 0;
+
+// Nombre único: marca de tiempo + secuencia del proceso + sufijo aleatorio,
+// para que ejecuciones repetidas (incluso en el mismo milisegundo) no se sobrescriban
+export function createUniqueCsvFileName(prefix: string): string {
+  csvExportSequence += 1;
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const randomSuffix = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${timestamp}-${csvExportSequence}-${randomSuffix}.csv`;
+}
 
 function escapeCsv(val: string | number | boolean): string {
   const str = String(val);
@@ -129,7 +145,10 @@ export function runAllBenchmarks(
   return allEntries;
 }
 
-export function benchmarkToCsv(entries: BenchmarkEntry[]): string {
+export function benchmarkToCsv(
+  entries: BenchmarkEntry[],
+  fileNamePrefix = "benchmark",
+): CsvExport {
   const headers = [
     "scenarioId",
     "scenarioTitle",
@@ -169,7 +188,10 @@ export function benchmarkToCsv(entries: BenchmarkEntry[]): string {
     ),
   ];
 
-  return lines.join("\n");
+  return {
+    fileName: createUniqueCsvFileName(fileNamePrefix),
+    content: lines.join("\n"),
+  };
 }
 
 export function collectConsistencyEntries(
